@@ -1,1 +1,396 @@
-خالی
+/* ==========================================================
+   Nexus Cut — تم تیره، راست‌به‌چپ، یک رنگ تأکیدی
+   ========================================================== */
+
+/* ---------- متغیرها ---------- */
+:root {
+  --bg: #121212;
+  --surface: #1b1b1b;
+  --surface-2: #262626;
+  --border: #333333;
+  --text: #ffffff;
+  --muted: #a3a3a3;
+  --accent: #3b82f6;
+  --accent-soft: rgba(59, 130, 246, 0.18);
+  --radius-sm: 8px;
+  --radius: 14px;
+  --speed: 0.2s;
+  --stage-h: clamp(220px, 48vh, 460px);
+  color-scheme: dark;
+}
+
+/* ---------- پایه ---------- */
+*,
+*::before,
+*::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* عناصر مخفی همیشه مخفی بمانند، حتی اگر display داشته باشند */
+[hidden] { display: none !important; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Vazirmatn", Tahoma, sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input { font: inherit; color: inherit; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- چیدمان ---------- */
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 880px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding:
+    calc(16px + env(safe-area-inset-top, 0px))
+    16px
+    calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-header { display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand h1 { font-size: 1.2rem; font-weight: 700; white-space: nowrap; }
+.brand-icon { width: 26px; height: 26px; color: var(--accent); }
+
+.file-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.5;
+}
+.file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-meta { color: var(--muted); font-size: 0.8rem; }
+#changeFileBtn { margin-inline-start: auto; }
+
+.workspace { display: flex; flex-direction: column; flex: 1; }
+.editor { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---------- دکمه‌ها ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--speed), border-color var(--speed),
+    opacity var(--speed);
+}
+.btn:hover { border-color: var(--muted); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-ghost { background: transparent; }
+.btn-icon { width: 44px; padding: 0; border-radius: 50%; }
+
+.btn-primary,
+.btn-success { flex: 1; min-height: 52px; font-weight: 700; }
+.btn-primary { background: var(--accent); border-color: var(--accent); }
+.btn-primary:hover { background: #2f74e0; border-color: #2f74e0; }
+.btn-success { background: var(--text); border-color: var(--text); color: #121212; }
+
+.btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* ---------- انتخاب فایل ---------- */
+.dropzone {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 320px;
+  padding: 32px;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--speed), background-color var(--speed);
+}
+.dropzone:hover,
+.dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
+.dropzone span { color: var(--muted); font-size: 0.9rem; }
+.dropzone-icon { width: 48px; height: 48px; color: var(--accent); }
+
+/* ---------- پیش‌نمایش ---------- */
+.preview {
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: #000000;
+}
+.stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--stage-h);
+  overflow: hidden;
+  direction: ltr;
+}
+/* قاب دقیقاً هم‌اندازه‌ی ویدیو است تا کادر کراپ درست بنشیند */
+.frame {
+  position: relative;
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  line-height: 0;
+  transition: transform var(--speed);
+}
+.frame video { display: block; max-width: 100%; max-height: var(--stage-h); }
+.crop-box {
+  position: absolute;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--surface);
+}
+.clock { font-variant-numeric: tabular-nums; color: var(--muted); }
+
+/* ---------- پنل‌ها ---------- */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.panel h2 { font-size: 0.95rem; font-weight: 500; }
+
+/* ---------- خط زمان ----------
+   app.js متغیرهای --start و --end و --play را (به درصد) تنظیم می‌کند */
+.timeline {
+  --start: 0%;
+  --end: 100%;
+  --play: 0%;
+  position: relative;
+  height: 64px;
+  margin: 0 12px;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+.thumbs {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.thumbs img,
+.thumbs canvas { flex: 1; min-width: 0; height: 100%; object-fit: cover; }
+
+.shade,
+.selection,
+.playhead { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.shade { background: rgba(0, 0, 0, 0.7); }
+.shade-start { left: 0; width: var(--start); }
+.shade-end { right: 0; width: calc(100% - var(--end)); }
+.selection {
+  left: var(--start);
+  right: calc(100% - var(--end));
+  border-block: 3px solid var(--accent);
+}
+.playhead {
+  left: var(--play);
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--text);
+}
+
+/* دستگیره‌ها: ناحیه‌ی لمس پهن، با خط راهنما در وسط */
+.handle {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  z-index: 2;
+  width: 24px;
+  transform: translateX(-50%);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.handle::after {
+  content: "";
+  position: absolute;
+  top: 35%;
+  bottom: 35%;
+  left: 11px;
+  width: 2px;
+  background: var(--text);
+}
+#startHandle { left: var(--start); }
+#endHandle { left: var(--end); }
+
+.times { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+.times dt { color: var(--muted); font-size: 0.8rem; }
+.times dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.hint { color: var(--muted); font-size: 0.8rem; }
+
+/* ---------- ابزارها ---------- */
+.tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 10px;
+}
+.segmented {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.segmented button {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--speed), color var(--speed);
+}
+.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--text); }
+#resetBtn { align-self: flex-start; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* ---------- وضعیت و پانویس ---------- */
+.status-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: var(--surface-2);
+  appearance: none;
+}
+progress::-webkit-progress-bar { background: var(--surface-2); }
+progress::-webkit-progress-value { background: var(--accent); transition: width var(--speed); }
+progress::-moz-progress-bar { background: var(--accent); }
+
+.app-footer { color: var(--muted); font-size: 0.8rem; text-align: center; }
+
+/* ---------- لایه‌ی پردازش و خطا ---------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.75);
+}
+.overlay-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: min(100%, 300px);
+  padding: 28px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: center;
+}
+.spinner {
+  width: 44px;
+  height: 44px;
+  border: 4px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.toast {
+  position: fixed;
+  right: 16px;
+  left: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 14px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+/* ---------- واکنش‌گرایی ---------- */
+@media (max-width: 480px) {
+  .app { gap: 14px; }
+  .panel { padding: 14px; }
+  /* اطلاعات فایل در موبایل به سطر دوم می‌رود */
+  .app-header { flex-wrap: wrap; }
+  .file-info { order: 1; flex-basis: 100%; }
+  .tools { grid-template-columns: repeat(3, 1fr); }
+  .tool { padding-inline: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  .spinner { animation-duration: 2s; }
+}
