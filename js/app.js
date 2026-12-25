@@ -1,43 +1,43 @@
 /* ==========================================================
-   Nexus Cut — منطق رابط کاربری
+   Nexus Cut — منطق رابط کاربری (نسخه ۱٫۱)
 
    قرارداد با js/ffmpeg-worker.js:
+     NexusFFmpeg.probe({ file, onStatus, onProgress }) => { duration, width, height }
      NexusFFmpeg.run({ file, start, end, duration, rotate, flipH, flipV,
                        crop, onStatus, onProgress }) => { blob, ext }
      NexusFFmpeg.cancel()
+
+   آیکون برنامه فعلاً پیش‌فرض است و بعداً قابل تعویض است.
    ========================================================== */
 (() => {
   'use strict';
 
-  const MIN_GAP = 0.2;                        // کمترین طول برش (ثانیه)
-  const MAX_SIZE = 1.5 * 1024 * 1024 * 1024;  // محدودیت حافظه‌ی ffmpeg.wasm
-  const THUMB_COUNT = 8;
+  const MIN_GAP = 0.2;
+  const MAX_SIZE = 1.5 * 1024 * 1024 * 1024;
+  const BIG_SIZE = 500 * 1024 * 1024;
+  const VIDEO_EXT = /\.(mp4|mov|m4v|webm|mkv|avi|3gp|ts)$/i;
 
-  const ui = Object.fromEntries([
-    'fileInput', 'dropzone', 'editor', 'fileInfo', 'fileName', 'fileMeta',
-    'changeFileBtn', 'stage', 'frame', 'video', 'cropBox', 'playBtn', 'playIcon',
-    'currentTime', 'totalTime', 'timeline', 'thumbs', 'startHandle', 'endHandle',
-    'startTime', 'endTime', 'selectedTime', 'resetBtn', 'exportBtn', 'downloadBtn',
-    'statusText', 'progressText', 'progressBar', 'overlay', 'overlayText',
-    'cancelBtn', 'errorToast', 'errorText', 'closeErrorBtn'
-  ].map((id) => [id, document.getElementById(id)]));
-
+  const ui = Object.fromEntries(
+    Array.from(document.querySelectorAll('[id]'), (el) => [el.id, el]));
   const rotateButtons = document.querySelectorAll('[data-rotate]');
   const flipButtons = document.querySelectorAll('[data-flip]');
   const cropButtons = document.querySelectorAll('[data-crop]');
 
   const state = {
-    file: null, url: null, output: null, outputUrl: null,
-    duration: 0, start: 0, end: 0,
-    rotate: 0, flipH: false, flipV: false, crop: 'none',
+    file: null, lastFile: null, url: null, output: null, outputUrl: null,
+    duration: 0, width: 0, height: 0, preview: false,
+    start: 0, end: 0, rotate: 0, flipH: false, flipV: false, crop: 'none',
     busy: false, cancelled: false, token: 0
   };
   let frameRequest = 0;
 
-  /* ---------- ابزارهای کمکی ---------- */
+  const plugins = () => window.Capacitor?.Plugins || {};
+  const isNative = () => Boolean(window.Capacitor?.isNativePlatform?.());
   const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
   const even = (n) => Math.floor(n / 2) * 2;
-  const isNative = () => Boolean(window.Capacitor?.isNativePlatform?.());
+  const faNumber = (n, digits = 0) =>
+    n.toLocaleString('fa-IR', { maximumFractionDigits: digits, useGrouping: false });
+  const formatSize = (bytes) => `${faNumber(bytes / 1048576, 1)} مگابایت`;
 
   function formatTime(seconds) {
     const tenths = Math.max(0, Math.round(seconds * 10));
@@ -48,9 +48,7 @@
     return hours ? `${hours}:${base}` : base;
   }
 
-  const formatSize = (bytes) =>
-    `${(bytes / 1048576).toLocaleString('fa-IR', { maximumFractionDigits: 1 })} مگابایت`;
-
+  /* ---------- وضعیت و خطا ---------- */
   function setStatus(text) {
     ui.statusText.textContent = text;
     if (state.busy) ui.overlayText.textContent = text;
@@ -70,78 +68,181 @@
 
   const hideError = () => { ui.errorToast.hidden = true; };
 
+  function showLoadError(message) {
+    if (!ui.editor.hidden) return showError(message);
+    ui.loadErrorText.textContent = message;
+    ui.loadError.hidden = false;
+    ui.statusText.textContent = 'خطا رخ داد';
+  }
+
   function setBusy(busy, cancellable = true) {
     state.busy = busy;
     ui.overlay.hidden = !busy;
     ui.exportBtn.disabled = busy;
     ui.cancelBtn.hidden = !cancellable;
-    if (busy && cancellable) ui.cancelBtn.focus();
   }
 
-  // با هر تغییر، خروجی قبلی دیگر معتبر نیست
   function clearOutput() {
     if (state.outputUrl) URL.revokeObjectURL(state.outputUrl);
-    state.outputUrl = null;
-    state.output = null;
+    state.outputUrl = state.output = null;
     ui.downloadBtn.hidden = true;
     ui.downloadBtn.removeAttribute('href');
     setProgress(0);
   }
 
-  /* ---------- بارگذاری ویدیو ---------- */
-  function loadFile(file) {
-    if (!file || state.busy) return;
-    const looksLikeVideo = file.type.startsWith('video/') ||
-      /\.(mp4|mov|m4v|webm|mkv|avi|3gp)$/i.test(file.name);
-    if (!looksLikeVideo) return showError('لطفاً یک فایل ویدیویی انتخاب کنید.');
-    if (file.size > MAX_SIZE) return showError('حجم ویدیو باید کمتر از ۱٫۵ گیگابایت باشد.');
-
-    hideError();
-    clearOutput();
+  /* ---------- بارگذاری ---------- */
+  // آزاد کردن ویدیوی فعلی و برگشت به صفحه‌ی انتخاب
+  function release() {
+    state.token += 1;
     ui.video.pause();
-    if (state.url) URL.revokeObjectURL(state.url);
-
-    state.token += 1;
-    state.file = file;
-    state.url = URL.createObjectURL(file);
-    ui.thumbs.replaceChildren();
-    ui.video.src = state.url;
+    ui.video.removeAttribute('src');
     ui.video.load();
+    if (state.url) URL.revokeObjectURL(state.url);
+    state.url = state.file = null;
+    ui.thumbs.replaceChildren();
+    clearOutput();
+    ui.picker.hidden = false;
+    ui.editor.hidden = ui.fileInfo.hidden = ui.clearBtn.hidden = true;
+  }
+
+  // نوع خالی (رایج در اندروید) دلیل رد کردن فایل نیست
+  function validate(file) {
+    if (!file.size) return 'فایل خالی است یا خوانده نشد (حجم صفر).';
+    if (file.size > MAX_SIZE) {
+      return `حجم فایل ${formatSize(file.size)} است و از سقف ۱٫۵ گیگابایت بیشتر است.`;
+    }
+    if (file.type && !file.type.startsWith('video/') && !VIDEO_EXT.test(file.name)) {
+      return `این فایل ویدیو نیست (نوع: ${file.type}).`;
+    }
+    return '';
+  }
+
+  function mediaErrorText(error) {
+    const reasons = {
+      2: 'خواندن فایل ناموفق بود',
+      3: 'رمزگشایی کدک ناموفق بود',
+      4: 'مرورگر این فرمت یا کدک را پشتیبانی نمی‌کند'
+    };
+    const detail = error?.message ? `: ${error.message}` : '';
+    return `${reasons[error?.code] || 'خطای پخش'} (کد ${error?.code ?? '-'}${detail}).`;
+  }
+
+  // صبر تا ابعاد و مدت ویدیو معلوم شود؛ بعضی دستگاه‌ها ابعاد را دیر گزارش می‌دهند
+  function readPreview(url) {
+    const { video } = ui;
+    const events = ['loadedmetadata', 'loadeddata', 'durationchange', 'resize',
+      'canplay', 'error'];
+
+    return new Promise((resolve, reject) => {
+      let timer = 0;
+      const finish = (error) => {
+        clearTimeout(timer);
+        events.forEach((name) => video.removeEventListener(name, check));
+        if (error) reject(error);
+        else resolve({ duration: video.duration, width: video.videoWidth, height: video.videoHeight });
+      };
+      const check = (event) => {
+        if (event.type === 'error') finish(new Error(mediaErrorText(video.error)));
+        else if (video.duration === Infinity) video.currentTime = 1e7; // WebM بدون مدت
+        else if (video.videoWidth && video.duration > 0) finish();
+      };
+      timer = setTimeout(() => finish(new Error('پیش‌نمایش در ۱۰ ثانیه آماده نشد.')), 10000);
+      events.forEach((name) => video.addEventListener(name, check));
+      video.src = url;
+      video.load();
+    });
+  }
+
+  async function loadFile(file) {
+    if (!file || state.busy) return;
+    state.lastFile = file;
+    const problem = validate(file);
+    if (problem) return showLoadError(problem);
+
+    release();
+    hideError();
+    ui.loadError.hidden = true;
+    state.cancelled = false;
+    setBusy(true, false);
     setStatus('در حال خواندن ویدیو…');
+
+    try {
+      try {
+        await file.slice(0, 1024).arrayBuffer();
+      } catch (error) {
+        throw new Error(`فایل از حافظه خوانده نشد (${error.name}). انتخابگر اندروید را امتحان کنید.`);
+      }
+      state.file = file;
+      state.url = URL.createObjectURL(file);
+
+      let meta;
+      let preview = true;
+      try {
+        meta = await readPreview(state.url);
+      } catch (previewError) {
+        // مرورگر نتوانست؛ ffmpeg کدک‌های بیشتری را می‌شناسد
+        preview = false;
+        ui.video.removeAttribute('src');
+        ui.video.load();
+        setBusy(true);
+        try {
+          meta = await window.NexusFFmpeg.probe({ file, onStatus: setStatus, onProgress: setProgress });
+        } catch (probeError) {
+          const why = probeError.code === 'LOAD'
+            ? 'دریافت موتور ناموفق بود؛ اینترنت را بررسی کنید'
+            : probeError.message;
+          throw new Error(`${previewError.message} موتور ffmpeg هم فایل را باز نکرد: ${why}`);
+        }
+      }
+      openEditor(meta, preview);
+    } catch (error) {
+      release();
+      if (state.cancelled) setStatus('لغو شد');
+      else showLoadError(error.message);
+    } finally {
+      setBusy(false);
+      setProgress(0);
+    }
   }
 
-  function failLoad() {
-    state.file = null;
-    state.token += 1;
-    ui.editor.hidden = true;
-    ui.fileInfo.hidden = true;
-    ui.changeFileBtn.hidden = true;
-    ui.dropzone.hidden = false;
-    showError('این ویدیو قابل پخش نیست. یک فایل MP4 با کدک H.264 را امتحان کنید.');
-  }
-
-  function onMetadata() {
-    const { duration, videoWidth, videoHeight } = ui.video;
-    if (!Number.isFinite(duration) || !duration || !videoWidth) return failLoad();
-
-    state.duration = duration;
-    ui.dropzone.hidden = true;
-    ui.editor.hidden = false;
-    ui.fileInfo.hidden = false;
-    ui.changeFileBtn.hidden = false;
+  function openEditor({ duration, width, height }, preview) {
+    Object.assign(state, { duration, width, height, preview });
+    ui.picker.hidden = true;
+    ui.editor.hidden = ui.fileInfo.hidden = ui.clearBtn.hidden = false;
+    ui.frame.hidden = !preview;
+    ui.noPreview.hidden = preview;
+    ui.playBtn.disabled = ui.setStartBtn.disabled = ui.setEndBtn.disabled = !preview;
     ui.fileName.textContent = state.file.name;
     ui.fileMeta.textContent =
-      `${videoWidth.toLocaleString('fa-IR', { useGrouping: false })}×` +
-      `${videoHeight.toLocaleString('fa-IR', { useGrouping: false })}، ` +
-      formatSize(state.file.size);
+      `${faNumber(width)}×${faNumber(height)}، ${formatSize(state.file.size)}`;
     ui.totalTime.textContent = formatTime(duration);
-
     resetEdits();
-    makeThumbnails();
-    setStatus('ویدیو آماده‌ی ویرایش است');
+    if (preview) makeThumbnails();
+    setStatus(state.file.size > BIG_SIZE
+      ? 'فایل بزرگ است؛ پردازش ممکن است کند باشد' : 'ویدیو آماده‌ی ویرایش است');
   }
 
-  // انتظار برای یک رویداد رسانه
+  // انتخابگر بومی اندروید (پلاگین FilePicker)
+  async function pickNative() {
+    if (state.busy) return;
+    try {
+      const { files } = await plugins().FilePicker.pickVideos({ limit: 1 });
+      const picked = files[0];
+      if (!picked) return;
+      if (picked.size > MAX_SIZE) return showLoadError('حجم ویدیو بیشتر از ۱٫۵ گیگابایت است.');
+      setBusy(true, false);
+      setStatus('در حال دریافت فایل…');
+      const response = await fetch(window.Capacitor.convertFileSrc(picked.path));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      setBusy(false);
+      await loadFile(new File([blob], picked.name, { type: picked.mimeType || '' }));
+    } catch (error) {
+      setBusy(false);
+      if (!/cancel/i.test(error.message)) showLoadError(`انتخاب فایل ناموفق بود: ${error.message}`);
+    }
+  }
+
   function once(element, eventName) {
     return new Promise((resolve, reject) => {
       const done = (event) => {
@@ -156,56 +257,51 @@
   }
 
   async function makeThumbnails() {
-    const { token, duration } = state;
+    const { token, duration, url } = state;
     const probe = document.createElement('video');
     probe.muted = true;
     probe.preload = 'auto';
     try {
-      probe.src = state.url;
+      probe.src = url;
       await once(probe, 'loadeddata');
-      for (let i = 0; i < THUMB_COUNT; i += 1) {
-        probe.currentTime = duration * (i + 0.5) / THUMB_COUNT;
+      for (let i = 0; i < 8 && token === state.token; i += 1) {
+        probe.currentTime = duration * (i + 0.5) / 8;
         await once(probe, 'seeked');
-        if (token !== state.token) break;   // ویدیو عوض شده است
+        if (token !== state.token) break;
         const canvas = document.createElement('canvas');
         canvas.width = 120;
-        canvas.height = Math.round(120 * probe.videoHeight / probe.videoWidth);
+        canvas.height = Math.round(120 * probe.videoHeight / probe.videoWidth) || 68;
         canvas.getContext('2d').drawImage(probe, 0, 0, canvas.width, canvas.height);
         ui.thumbs.append(canvas);
       }
     } catch {
-      // تصاویر کوچک ضروری نیستند؛ خط زمان بدون آن‌ها هم کار می‌کند
+      // تصاویر کوچک ضروری نیستند
     } finally {
       probe.removeAttribute('src');
       probe.load();
     }
   }
 
-  /* ---------- پیش‌نمایش: چرخش، قرینه و کراپ ---------- */
-  // کادر کراپ نسبت به تصویر «نهایی» (بعد از چرخش) محاسبه می‌شود
+  /* ---------- پیش‌نمایش ---------- */
   function cropRect() {
     if (state.crop === 'none') return null;
-    const { videoWidth: w, videoHeight: h } = ui.video;
     const quarter = state.rotate % 180 !== 0;
-    const outW = quarter ? h : w;
-    const outH = quarter ? w : h;
+    const outW = quarter ? state.height : state.width;
+    const outH = quarter ? state.width : state.height;
     const [a, b] = state.crop.split(':').map(Number);
-
-    let cw = outW;
-    let ch = outW * b / a;
-    if (ch > outH) { ch = outH; cw = outH * a / b; }
-    cw = even(cw);
-    ch = even(ch);
-    if (cw === even(outW) && ch === even(outH)) return null; // نیازی به کراپ نیست
-
-    return { w: cw, h: ch, x: Math.floor((outW - cw) / 2), y: Math.floor((outH - ch) / 2) };
+    let w = outW;
+    let h = outW * b / a;
+    if (h > outH) { h = outH; w = outH * a / b; }
+    w = even(w);
+    h = even(h);
+    if (w === even(outW) && h === even(outH)) return null;
+    return { w, h, x: Math.floor((outW - w) / 2), y: Math.floor((outH - h) / 2) };
   }
 
   function updatePreview() {
-    const { videoWidth: w, videoHeight: h } = ui.video;
+    const { width: w, height: h } = state;
     const { clientWidth: sw, clientHeight: sh } = ui.stage;
-    if (!w || !sw) return;
-
+    if (!state.preview || !w || !sw) return;
     const fit = Math.min(sw / w, sh / h);
     ui.video.style.width = `${w * fit}px`;
     ui.video.style.height = `${h * fit}px`;
@@ -213,8 +309,7 @@
     const quarter = state.rotate % 180 !== 0;
     const scale = quarter ? Math.min(sw / (h * fit), sh / (w * fit)) : 1;
     ui.frame.style.transform =
-      `scale(${state.flipH ? -scale : scale}, ${state.flipV ? -scale : scale}) ` +
-      `rotate(${state.rotate}deg)`;
+      `scale(${state.flipH ? -scale : scale}, ${state.flipV ? -scale : scale}) rotate(${state.rotate}deg)`;
 
     const crop = cropRect();
     ui.cropBox.hidden = !crop;
@@ -222,40 +317,32 @@
     const width = (quarter ? crop.h : crop.w) / w * 100;
     const height = (quarter ? crop.w : crop.h) / h * 100;
     Object.assign(ui.cropBox.style, {
-      width: `${width}%`,
-      height: `${height}%`,
-      left: `${(100 - width) / 2}%`,
-      top: `${(100 - height) / 2}%`
+      width: `${width}%`, height: `${height}%`,
+      left: `${(100 - width) / 2}%`, top: `${(100 - height) / 2}%`
     });
-  }
-
-  function syncTools() {
-    rotateButtons.forEach((b) =>
-      b.setAttribute('aria-pressed', Number(b.dataset.rotate) === state.rotate));
-    flipButtons.forEach((b) =>
-      b.setAttribute('aria-pressed', b.dataset.flip === 'h' ? state.flipH : state.flipV));
-    cropButtons.forEach((b) =>
-      b.setAttribute('aria-pressed', b.dataset.crop === state.crop));
   }
 
   function applyTransform() {
     clearOutput();
-    syncTools();
+    rotateButtons.forEach((b) =>
+      b.setAttribute('aria-pressed', Number(b.dataset.rotate) === state.rotate));
+    flipButtons.forEach((b) =>
+      b.setAttribute('aria-pressed', b.dataset.flip === 'h' ? state.flipH : state.flipV));
+    cropButtons.forEach((b) => b.setAttribute('aria-pressed', b.dataset.crop === state.crop));
     updatePreview();
   }
 
   function resetEdits() {
     Object.assign(state, {
-      start: 0, end: state.duration,
-      rotate: 0, flipH: false, flipV: false, crop: 'none'
+      start: 0, end: state.duration, rotate: 0, flipH: false, flipV: false, crop: 'none'
     });
-    ui.video.currentTime = 0;
+    if (state.preview) ui.video.currentTime = 0;
     applyTransform();
     renderTimeline();
     updatePlayhead();
   }
 
-  /* ---------- خط زمان ---------- */
+  /* ---------- خط زمان و پخش ---------- */
   const percent = (time) => `${state.duration ? time / state.duration * 100 : 0}%`;
 
   function renderTimeline() {
@@ -264,7 +351,6 @@
     ui.startTime.textContent = formatTime(state.start);
     ui.endTime.textContent = formatTime(state.end);
     ui.selectedTime.textContent = formatTime(state.end - state.start);
-
     [[ui.startHandle, state.start], [ui.endHandle, state.end]].forEach(([handle, time]) => {
       handle.setAttribute('aria-valuemin', '0');
       handle.setAttribute('aria-valuemax', state.duration.toFixed(1));
@@ -274,8 +360,13 @@
   }
 
   function updatePlayhead() {
-    ui.timeline.style.setProperty('--play', percent(ui.video.currentTime));
-    ui.currentTime.textContent = formatTime(ui.video.currentTime);
+    const time = state.preview ? ui.video.currentTime : 0;
+    ui.timeline.style.setProperty('--play', percent(time));
+    ui.currentTime.textContent = formatTime(time);
+  }
+
+  function seek(time) {
+    if (state.preview) ui.video.currentTime = clamp(time, 0, state.duration);
   }
 
   function setEdge(edge, time) {
@@ -283,7 +374,7 @@
     state[edge] = edge === 'start'
       ? clamp(time, 0, state.end - gap)
       : clamp(time, state.start + gap, state.duration);
-    ui.video.currentTime = state[edge];
+    seek(state[edge]);
     clearOutput();
     renderTimeline();
   }
@@ -295,20 +386,16 @@
       : event.target === ui.endHandle ? 'end' : null;
     const rect = ui.timeline.getBoundingClientRect();
     const timeAt = (x) => (x - rect.left) / rect.width * state.duration;
-    // فاصله‌ی انگشت تا دستگیره حفظ می‌شود تا با یک لمس نپرد
     const offset = edge ? state[edge] - timeAt(event.clientX) : 0;
-
     const move = (e) => {
       const time = timeAt(e.clientX) + offset;
       if (edge) setEdge(edge, time);
-      else ui.video.currentTime = clamp(time, 0, state.duration);
+      else seek(time);
     };
     const stop = () => {
-      ui.timeline.removeEventListener('pointermove', move);
-      ui.timeline.removeEventListener('pointerup', stop);
-      ui.timeline.removeEventListener('pointercancel', stop);
+      ['pointermove', 'pointerup', 'pointercancel'].forEach((name) =>
+        ui.timeline.removeEventListener(name, name === 'pointermove' ? move : stop));
     };
-
     ui.timeline.setPointerCapture(event.pointerId);
     ui.timeline.addEventListener('pointermove', move);
     ui.timeline.addEventListener('pointerup', stop);
@@ -319,8 +406,7 @@
   function onHandleKey(edge, event) {
     const step = event.shiftKey ? 1 : 0.1;
     const targets = {
-      ArrowLeft: state[edge] - step, ArrowDown: state[edge] - step,
-      ArrowRight: state[edge] + step, ArrowUp: state[edge] + step,
+      ArrowLeft: state[edge] - step, ArrowRight: state[edge] + step,
       Home: 0, End: state.duration
     };
     if (!(event.key in targets)) return;
@@ -328,14 +414,14 @@
     setEdge(edge, targets[event.key]);
   }
 
-  /* ---------- پخش (فقط بازه‌ی انتخاب‌شده) ---------- */
   function togglePlay() {
     const { video } = ui;
+    if (!state.preview) return;
     if (!video.paused) return video.pause();
     if (video.currentTime < state.start - 0.05 || video.currentTime >= state.end - 0.05) {
       video.currentTime = state.start;
     }
-    video.play().catch(() => showError('پخش ویدیو ممکن نشد.'));
+    video.play().catch((error) => showError(`پخش ممکن نشد: ${error.message}`));
   }
 
   function tick() {
@@ -353,40 +439,22 @@
     ui.playBtn.setAttribute('aria-label', playing ? 'توقف' : 'پخش');
   }
 
-  /* ---------- خروجی ---------- */
-  function errorMessage(error) {
-    if (error?.code === 'LOAD') {
-      return 'دریافت موتور پردازش ناموفق بود. اتصال اینترنت را بررسی کنید.';
-    }
-    if (/memory|OOM|allocation/i.test(String(error?.message || error))) {
-      return 'حافظه‌ی دستگاه کافی نیست. ویدیوی کوچک‌تر یا بازه‌ی کوتاه‌تری انتخاب کنید.';
-    }
-    return 'ساخت خروجی ناموفق بود. ممکن است فرمت این ویدیو پشتیبانی نشود.';
-  }
-
+  /* ---------- خروجی و ذخیره ---------- */
   async function exportVideo() {
     if (!state.file || state.busy) return;
-    if (!window.NexusFFmpeg) {
-      return showError('موتور پردازش بارگذاری نشده است. برنامه را دوباره باز کنید.');
-    }
-
     hideError();
     clearOutput();
     ui.video.pause();
     state.cancelled = false;
     setBusy(true);
     setStatus('در حال آماده‌سازی…');
-
     try {
       const { file, start, end, duration, rotate, flipH, flipV } = state;
       const { blob, ext } = await window.NexusFFmpeg.run({
         file, start, end, duration, rotate, flipH, flipV,
-        crop: cropRect(),
-        onStatus: setStatus,
-        onProgress: setProgress
+        crop: cropRect(), onStatus: setStatus, onProgress: setProgress
       });
       if (state.cancelled) return;
-
       state.output = { blob, name: `nexuscut-${Date.now()}.${ext}` };
       state.outputUrl = URL.createObjectURL(blob);
       ui.downloadBtn.href = state.outputUrl;
@@ -394,19 +462,21 @@
       ui.downloadBtn.hidden = false;
       setProgress(1);
       setStatus(`خروجی آماده است (${formatSize(blob.size)})`);
+      ui.downloadBtn.scrollIntoView({ block: 'nearest' });
     } catch (error) {
       setProgress(0);
-      if (!state.cancelled) {
-        console.error(error);
-        showError(errorMessage(error));
-      }
+      if (state.cancelled) return;
+      console.error(error);
+      const text = String(error.message);
+      if (error.code === 'LOAD') showError('دریافت موتور پردازش ناموفق بود. اینترنت را بررسی کنید.');
+      else if (/memory|OOM|allocation/i.test(text)) showError('حافظه‌ی دستگاه کافی نیست. ویدیو یا بازه‌ی کوچک‌تری انتخاب کنید.');
+      else showError(`ساخت خروجی ناموفق بود: ${text.split('\n').pop().slice(0, 160)}`);
     } finally {
       if (state.cancelled) setStatus('پردازش لغو شد');
       setBusy(false);
     }
   }
 
-  /* ---------- ذخیره در اپ اندروید ---------- */
   const toBase64 = (blob) => new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result.split(',')[1]);
@@ -414,16 +484,15 @@
     reader.readAsDataURL(blob);
   });
 
+  // ذخیره و اشتراک‌گذاری در اندروید، تکه‌تکه تا حافظه پر نشود
   async function saveNative() {
-    const { Filesystem, Share } = window.Capacitor.Plugins;
+    const { Filesystem, Share } = plugins();
     if (!Filesystem || !Share) return showError('ذخیره‌سازی در این نسخه‌ی اپ فعال نیست.');
-
     const { blob, name } = state.output;
     const target = { path: name, directory: 'CACHE' };
-    const chunk = 3 * 1024 * 1024;  // تکه‌تکه تا حافظه پر نشود
+    const chunk = 3 * 1024 * 1024;
     setBusy(true, false);
-    setStatus('در حال ذخیره‌ی ویدیو…');
-
+    setStatus('در حال آماده‌سازی فایل…');
     try {
       for (let offset = 0; offset < blob.size; offset += chunk) {
         const data = await toBase64(blob.slice(offset, offset + chunk));
@@ -434,82 +503,107 @@
       const { uri } = await Filesystem.getUri(target);
       setBusy(false);
       await Share.share({ files: [uri] });
-      setStatus('ویدیو آماده‌ی ذخیره یا ارسال است');
+      setStatus('فایل به پنجره‌ی اشتراک‌گذاری فرستاده شد');
     } catch (error) {
-      // بستن پنجره‌ی اشتراک‌گذاری خطا حساب نمی‌شود
-      if (!/cancel/i.test(String(error?.message))) {
-        showError('ذخیره‌ی ویدیو ناموفق بود. فضای خالی دستگاه را بررسی کنید.');
-      }
+      if (!/cancel/i.test(error.message)) showError(`ذخیره ناموفق بود: ${error.message}`);
     } finally {
       setBusy(false);
     }
   }
 
   /* ---------- رویدادها ---------- */
-  ui.fileInput.addEventListener('change', () => {
+  const on = (element, name, handler) => element.addEventListener(name, handler);
+
+  on(ui.fileInput, 'change', () => {
     loadFile(ui.fileInput.files[0]);
-    ui.fileInput.value = '';  // انتخاب دوباره‌ی همان فایل ممکن باشد
+    ui.fileInput.value = '';
   });
-  ui.dropzone.addEventListener('keydown', (e) => {
+  on(ui.dropzone, 'keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ui.fileInput.click(); }
   });
-  document.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    ui.dropzone.classList.add('dragover');
-  });
-  document.addEventListener('dragleave', (e) => {
+  on(document, 'dragover', (e) => { e.preventDefault(); ui.dropzone.classList.add('dragover'); });
+  on(document, 'dragleave', (e) => {
     if (!e.relatedTarget) ui.dropzone.classList.remove('dragover');
   });
-  document.addEventListener('drop', (e) => {
+  on(document, 'drop', (e) => {
     e.preventDefault();
     ui.dropzone.classList.remove('dragover');
     loadFile(e.dataTransfer?.files[0]);
   });
-
-  ui.video.addEventListener('loadedmetadata', onMetadata);
-  ui.video.addEventListener('error', () => { if (state.file) failLoad(); });
-  ui.video.addEventListener('timeupdate', updatePlayhead);
-  ui.video.addEventListener('seeked', updatePlayhead);
-  ui.video.addEventListener('play', () => {
-    setPlayIcon(true);
-    cancelAnimationFrame(frameRequest);
-    tick();
+  on(ui.nativePickBtn, 'click', pickNative);
+  on(ui.retryBtn, 'click', () => (state.lastFile ? loadFile(state.lastFile) : ui.fileInput.click()));
+  on(ui.clearBtn, 'click', () => {
+    release();
+    hideError();
+    state.lastFile = null;
+    setStatus('آماده');
   });
-  ui.video.addEventListener('pause', () => setPlayIcon(false));
-  ui.video.addEventListener('click', togglePlay);
-  ui.playBtn.addEventListener('click', togglePlay);
 
-  ui.timeline.addEventListener('pointerdown', onTimelinePointer);
-  ui.startHandle.addEventListener('keydown', (e) => onHandleKey('start', e));
-  ui.endHandle.addEventListener('keydown', (e) => onHandleKey('end', e));
+  on(ui.video, 'timeupdate', updatePlayhead);
+  on(ui.video, 'seeked', updatePlayhead);
+  on(ui.video, 'play', () => { setPlayIcon(true); cancelAnimationFrame(frameRequest); tick(); });
+  on(ui.video, 'pause', () => setPlayIcon(false));
+  on(ui.video, 'click', togglePlay);
+  on(ui.playBtn, 'click', togglePlay);
 
-  rotateButtons.forEach((button) => button.addEventListener('click', () => {
+  on(ui.timeline, 'pointerdown', onTimelinePointer);
+  on(ui.startHandle, 'keydown', (e) => onHandleKey('start', e));
+  on(ui.endHandle, 'keydown', (e) => onHandleKey('end', e));
+  on(ui.setStartBtn, 'click', () => setEdge('start', ui.video.currentTime));
+  on(ui.setEndBtn, 'click', () => setEdge('end', ui.video.currentTime));
+
+  rotateButtons.forEach((button) => on(button, 'click', () => {
     const angle = Number(button.dataset.rotate);
-    state.rotate = state.rotate === angle ? 0 : angle;  // لمس دوباره = لغو
+    state.rotate = state.rotate === angle ? 0 : angle;
     applyTransform();
   }));
-  flipButtons.forEach((button) => button.addEventListener('click', () => {
+  flipButtons.forEach((button) => on(button, 'click', () => {
     const key = button.dataset.flip === 'h' ? 'flipH' : 'flipV';
     state[key] = !state[key];
     applyTransform();
   }));
-  cropButtons.forEach((button) => button.addEventListener('click', () => {
+  cropButtons.forEach((button) => on(button, 'click', () => {
     state.crop = button.dataset.crop;
     applyTransform();
   }));
 
-  ui.resetBtn.addEventListener('click', resetEdits);
-  ui.exportBtn.addEventListener('click', exportVideo);
-  ui.cancelBtn.addEventListener('click', () => {
-    state.cancelled = true;
-    window.NexusFFmpeg?.cancel();
-  });
-  ui.closeErrorBtn.addEventListener('click', hideError);
-  ui.downloadBtn.addEventListener('click', (e) => {
-    if (!isNative() || !state.output) return;  // در مرورگر، دانلود عادی
+  on(ui.resetBtn, 'click', resetEdits);
+  on(ui.exportBtn, 'click', exportVideo);
+  on(ui.cancelBtn, 'click', () => { state.cancelled = true; window.NexusFFmpeg.cancel(); });
+  on(ui.closeErrorBtn, 'click', hideError);
+  on(ui.downloadBtn, 'click', (e) => {
+    if (!isNative() || !state.output) return;
     e.preventDefault();
     if (!state.busy) saveNative();
   });
+  on(ui.helpBtn, 'click', () => ui.helpDialog.showModal());
+
+  // میان‌برهای صفحه‌کلید
+  on(document, 'keydown', (e) => {
+    if (state.busy || ui.editor.hidden || ui.helpDialog.open || e.ctrlKey || e.metaKey) return;
+    if (e.code === 'Space' && !e.target.closest('button, a, label')) {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.code === 'KeyR') {
+      state.rotate = (state.rotate + 90) % 360;
+      applyTransform();
+    }
+  });
 
   new ResizeObserver(updatePreview).observe(ui.stage);
+
+  /* ---------- راه‌اندازی ---------- */
+  if (isNative()) {
+    ui.downloadText.textContent = 'ذخیره و اشتراک‌گذاری';
+    ui.nativePickBtn.hidden = !plugins().FilePicker;
+    plugins().StatusBar?.setStyle({ style: 'DARK' }).catch(() => {});
+  }
+  try {
+    if (!localStorage.getItem('nexus-help-seen')) {
+      ui.helpDialog.showModal();
+      localStorage.setItem('nexus-help-seen', '1');
+    }
+  } catch {
+    // حافظه‌ی مرورگر در دسترس نیست؛ راهنما از دکمه‌ی بالا باز می‌شود
+  }
 })();
