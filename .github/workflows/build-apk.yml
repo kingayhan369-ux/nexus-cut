@@ -10,17 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
@@ -28,31 +23,23 @@ jobs:
         run: |
           [ -f package.json ] || npm init -y
           npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 \
-            @capacitor/filesystem@8 @capacitor/share@8 @capacitor/status-bar@8 \
-            @capawesome/capacitor-file-picker@8 \
-            @ffmpeg/ffmpeg@0.12.10 @ffmpeg/core@0.12.6
+            @capacitor/splash-screen@8 @capawesome/capacitor-file-picker@8
 
-      - name: Prepare www directory
+      - name: Prepare web files
         run: |
-          mkdir -p www/vendor
+          mkdir -p www
           cp -r index.html css js www/
-          # موتور پردازش داخل APK قرار می‌گیرد تا بدون اینترنت کار کند
-          cp node_modules/@ffmpeg/ffmpeg/dist/umd/*.js www/vendor/
-          cp node_modules/@ffmpeg/core/dist/umd/ffmpeg-core.js www/vendor/
-          cp node_modules/@ffmpeg/core/dist/umd/ffmpeg-core.wasm www/vendor/
-          sed -i 's#https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js#vendor/ffmpeg.js#' www/index.html
-          grep -q 'vendor/ffmpeg.js' www/index.html
-          test -s www/vendor/ffmpeg-core.wasm
 
       - name: Add Android platform
         run: |
-          [ -f capacitor.config.json ] || npx cap init "Nexus Cut" "com.nexus.cut" --web-dir=www
           npx cap add android
           npx cap sync android
+          cp native/*.java android/app/src/main/java/com/nexus/cut/
+          sed -i 's#<application#<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application#' android/app/src/main/AndroidManifest.xml
 
-      # آیکون برنامه فعلاً پیش‌فرض Capacitor است.
-      # برای تغییر آن در آینده، همین‌جا (قبل از Build) آیکون‌ها را
-      # در android/app/src/main/res/mipmap-* جایگزین کنید.
+          printf "\ndependencies {\n  implementation 'androidx.media3:media3-transformer:1.5.1'\n  implementation 'androidx.media3:media3-effect:1.5.1'\n  implementation 'androidx.media3:media3-common:1.5.1'\n}\n" >> android/app/build.gradle
+
+      # آیکون برنامه فعلاً پیش‌فرض است و بعداً قابل تعویض است
 
       - name: Build APK
         run: |
@@ -60,8 +47,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: NexusCut-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
