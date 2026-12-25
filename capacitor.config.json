@@ -1,0 +1,21 @@
+{
+  "appId": "com.nexus.cut",
+  "appName": "Nexus Cut",
+  "webDir": "www",
+  "backgroundColor": "#121212",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#121212"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK"
+    },
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "DARK",
+      "backgroundColor": "#121212"
+    }
+  }
+}
