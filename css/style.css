@@ -1,8 +1,7 @@
 /* ==========================================================
-   Nexus Cut — تم تیره، راست‌به‌چپ، یک رنگ تأکیدی
+   Nexus Cut — تم تیره، راست‌به‌چپ، تمام‌صفحه
    ========================================================== */
 
-/* ---------- متغیرها ---------- */
 :root {
   --bg: #121212;
   --surface: #1b1b1b;
@@ -15,7 +14,14 @@
   --radius-sm: 8px;
   --radius: 14px;
   --speed: 0.2s;
-  --stage-h: clamp(220px, 48vh, 460px);
+  --stage-h: clamp(180px, 42vh, 460px);
+
+  /* حاشیه‌ی امن: Capacitor 8 متغیر اول را در اندروید تنظیم می‌کند،
+     مرورگرها از env() استفاده می‌کنند */
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   color-scheme: dark;
 }
 
@@ -24,11 +30,21 @@
 *::before,
 *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-/* عناصر مخفی همیشه مخفی بمانند، حتی اگر display داشته باشند */
 [hidden] { display: none !important; }
 
+/* اول vh برای مرورگرهای قدیمی، سپس dvh که در صورت پشتیبانی جایگزین می‌شود.
+   (ترتیب برعکس باعث می‌شود dvh هیچ‌وقت اعمال نشود) */
+html,
 body {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
+}
+
+body {
   color: var(--text);
   font-family: "Vazirmatn", Tahoma, sans-serif;
   font-size: 15px;
@@ -39,7 +55,7 @@ body {
 button,
 input { font: inherit; color: inherit; }
 
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .visually-hidden {
   position: absolute;
@@ -61,26 +77,27 @@ input { font: inherit; color: inherit; }
   stroke-linejoin: round;
 }
 
-/* ---------- چیدمان ---------- */
+/* ---------- چیدمان: سربرگ ثابت، محتوا اسکرول‌شونده، وضعیت ثابت ---------- */
 .app {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  width: 100%;
+  height: 100%;
   max-width: 880px;
-  min-height: 100vh;
-  min-height: 100dvh;
   margin: 0 auto;
-  padding:
-    calc(16px + env(safe-area-inset-top, 0px))
-    16px
-    calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 
-.app-header { display: flex; align-items: center; gap: 12px; }
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 14px;
+}
 .brand { display: flex; align-items: center; gap: 8px; }
-.brand h1 { font-size: 1.2rem; font-weight: 700; white-space: nowrap; }
-.brand-icon { width: 26px; height: 26px; color: var(--accent); }
+.brand h1 { font-size: 1.15rem; font-weight: 700; white-space: nowrap; }
+.brand-icon { width: 24px; height: 24px; color: var(--accent); }
+.header-actions { display: flex; gap: 8px; margin-inline-start: auto; }
 
 .file-info {
   display: flex;
@@ -91,10 +108,18 @@ input { font: inherit; color: inherit; }
 }
 .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-meta { color: var(--muted); font-size: 0.8rem; }
-#changeFileBtn { margin-inline-start: auto; }
 
-.workspace { display: flex; flex-direction: column; flex: 1; }
-.editor { display: flex; flex-direction: column; gap: 16px; }
+.workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 4px 14px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.editor { display: flex; flex-direction: column; gap: 14px; }
 
 /* ---------- دکمه‌ها ---------- */
 .btn {
@@ -103,7 +128,7 @@ input { font: inherit; color: inherit; }
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  padding: 8px 16px;
+  padding: 8px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -115,23 +140,21 @@ input { font: inherit; color: inherit; }
   transition: background-color var(--speed), border-color var(--speed),
     opacity var(--speed);
 }
-.btn:hover { border-color: var(--muted); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-ghost { background: transparent; }
 .btn-icon { width: 44px; padding: 0; border-radius: 50%; }
-
 .btn-primary,
 .btn-success { flex: 1; min-height: 52px; font-weight: 700; }
 .btn-primary { background: var(--accent); border-color: var(--accent); }
-.btn-primary:hover { background: #2f74e0; border-color: #2f74e0; }
 .btn-success { background: var(--text); border-color: var(--text); color: #121212; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 
-.btn[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { border-color: var(--muted); }
 }
 
-/* ---------- انتخاب فایل ---------- */
+/* ---------- انتخاب فایل و خطای بارگذاری ---------- */
+.picker { display: flex; flex: 1 0 auto; flex-direction: column; gap: 12px; }
 .dropzone {
   display: flex;
   flex: 1;
@@ -139,21 +162,33 @@ input { font: inherit; color: inherit; }
   align-items: center;
   justify-content: center;
   gap: 12px;
-  min-height: 320px;
-  padding: 32px;
+  min-height: 220px;
+  padding: 28px;
   border: 2px dashed var(--border);
   border-radius: var(--radius);
   text-align: center;
   cursor: pointer;
   transition: border-color var(--speed), background-color var(--speed);
 }
-.dropzone:hover,
 .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
-.dropzone span { color: var(--muted); font-size: 0.9rem; }
+.dropzone span { color: var(--muted); font-size: 0.85rem; }
 .dropzone-icon { width: 48px; height: 48px; color: var(--accent); }
+
+.load-error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.load-error p { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.load-error .btn { flex: none; }
 
 /* ---------- پیش‌نمایش ---------- */
 .preview {
+  flex: none;
   overflow: hidden;
   border-radius: var(--radius);
   background: #000000;
@@ -166,7 +201,6 @@ input { font: inherit; color: inherit; }
   overflow: hidden;
   direction: ltr;
 }
-/* قاب دقیقاً هم‌اندازه‌ی ویدیو است تا کادر کراپ درست بنشیند */
 .frame {
   position: relative;
   flex: none;
@@ -182,29 +216,29 @@ input { font: inherit; color: inherit; }
   box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.65);
   pointer-events: none;
 }
+.no-preview { padding: 24px; color: var(--muted); text-align: center; }
 .transport {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   background: var(--surface);
 }
-.clock { font-variant-numeric: tabular-nums; color: var(--muted); }
+.clock { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ---------- پنل‌ها ---------- */
 .panel {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px;
+  padding: 16px;
   border-radius: var(--radius);
   background: var(--surface);
 }
 .panel h2 { font-size: 0.95rem; font-weight: 500; }
 
-/* ---------- خط زمان ----------
-   app.js متغیرهای --start و --end و --play را (به درصد) تنظیم می‌کند */
+/* ---------- خط زمان (متغیرها را app.js تنظیم می‌کند) ---------- */
 .timeline {
   --start: 0%;
   --end: 100%;
@@ -224,9 +258,7 @@ input { font: inherit; color: inherit; }
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
-.thumbs img,
 .thumbs canvas { flex: 1; min-width: 0; height: 100%; object-fit: cover; }
-
 .shade,
 .selection,
 .playhead { position: absolute; top: 0; bottom: 0; pointer-events: none; }
@@ -244,14 +276,12 @@ input { font: inherit; color: inherit; }
   transform: translateX(-50%);
   background: var(--text);
 }
-
-/* دستگیره‌ها: ناحیه‌ی لمس پهن، با خط راهنما در وسط */
 .handle {
   position: absolute;
-  top: -4px;
-  bottom: -4px;
+  top: -5px;
+  bottom: -5px;
   z-index: 2;
-  width: 24px;
+  width: 26px;
   transform: translateX(-50%);
   border: 0;
   border-radius: var(--radius-sm);
@@ -264,7 +294,7 @@ input { font: inherit; color: inherit; }
   position: absolute;
   top: 35%;
   bottom: 35%;
-  left: 11px;
+  left: 12px;
   width: 2px;
   background: var(--text);
 }
@@ -274,13 +304,14 @@ input { font: inherit; color: inherit; }
 .times { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
 .times dt { color: var(--muted); font-size: 0.8rem; }
 .times dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.mark-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .hint { color: var(--muted); font-size: 0.8rem; }
 
-/* ---------- ابزارها ---------- */
+/* ---------- ابزارها و خروجی ---------- */
 .tools {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
 }
 .segmented {
   display: flex;
@@ -301,22 +332,32 @@ input { font: inherit; color: inherit; }
 }
 .segmented button[aria-pressed="true"] { background: var(--accent); color: var(--text); }
 #resetBtn { align-self: flex-start; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.app-footer {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
 
-.actions { display: flex; flex-wrap: wrap; gap: 12px; }
-
-/* ---------- وضعیت و پانویس ---------- */
+/* ---------- نوار وضعیت ---------- */
+.status-bar {
+  flex: none;
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--border);
+}
 .status-row {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
 }
 progress {
   display: block;
   width: 100%;
-  height: 6px;
+  height: 5px;
   overflow: hidden;
   border: 0;
   border-radius: 3px;
@@ -327,9 +368,7 @@ progress::-webkit-progress-bar { background: var(--surface-2); }
 progress::-webkit-progress-value { background: var(--accent); transition: width var(--speed); }
 progress::-moz-progress-bar { background: var(--accent); }
 
-.app-footer { color: var(--muted); font-size: 0.8rem; text-align: center; }
-
-/* ---------- لایه‌ی پردازش و خطا ---------- */
+/* ---------- لایه‌ی پردازش، خطا و راهنما ---------- */
 .overlay {
   position: fixed;
   inset: 0;
@@ -363,9 +402,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 
 .toast {
   position: fixed;
-  right: 16px;
-  left: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  right: calc(14px + var(--safe-right));
+  left: calc(14px + var(--safe-left));
+  bottom: calc(68px + var(--safe-bottom));
   z-index: 30;
   display: flex;
   align-items: center;
@@ -373,21 +412,40 @@ progress::-moz-progress-bar { background: var(--accent); }
   gap: 12px;
   max-width: 520px;
   margin: 0 auto;
-  padding: 14px 16px;
+  padding: 12px 14px;
   border: 1px solid var(--accent);
   border-radius: var(--radius);
   background: var(--surface-2);
 }
 
-/* ---------- واکنش‌گرایی ---------- */
+.help {
+  width: min(92vw, 420px);
+  max-height: 85vh;
+  margin: auto;  /* بازنشانی سراسری margin وسط‌چینی را حذف می‌کند */
+  padding: 22px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.help::backdrop { background: rgba(0, 0, 0, 0.75); }
+.help h2 { margin-bottom: 8px; font-size: 1rem; }
+.help ol { margin-bottom: 12px; padding-inline-start: 22px; }
+.help p { margin-bottom: 16px; color: var(--muted); }
+.help .btn { width: 100%; }
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.8rem;
+}
+
 @media (max-width: 480px) {
-  .app { gap: 14px; }
-  .panel { padding: 14px; }
-  /* اطلاعات فایل در موبایل به سطر دوم می‌رود */
-  .app-header { flex-wrap: wrap; }
   .file-info { order: 1; flex-basis: 100%; }
   .tools { grid-template-columns: repeat(3, 1fr); }
-  .tool { padding-inline: 8px; }
+  .tool { padding-inline: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
