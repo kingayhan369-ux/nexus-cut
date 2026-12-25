@@ -1,1 +1,169 @@
-خالی
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121212">
+  <meta name="color-scheme" content="dark">
+  <title>Nexus Cut | ویرایشگر ویدیو</title>
+
+  <!-- فونت وزیرمتن -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- آیکون‌های SVG (یک‌بار تعریف، چندبار استفاده) -->
+  <svg xmlns="http://www.w3.org/2000/svg" hidden>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M6 6a3 3 0 1 0 0 .1M6 18a3 3 0 1 0 0 .1M8.5 8 20 19M8.5 16 20 5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></symbol>
+    <symbol id="i-flip-h" viewBox="0 0 24 24"><path d="M12 3v18M8 7l-5 10h5zM16 7l5 10h-5z"/></symbol>
+    <symbol id="i-flip-v" viewBox="0 0 24 24"><path d="M3 12h18M7 8l10-5v5zM7 16l10 5v-5z"/></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m0 0-5-5m5 5 5-5M4 20h16"/></symbol>
+  </svg>
+
+  <div class="app">
+    <!-- سربرگ: نام برنامه و اطلاعات فایل -->
+    <header class="app-header">
+      <div class="brand">
+        <svg class="icon brand-icon" aria-hidden="true"><use href="#i-logo"/></svg>
+        <h1 dir="ltr">Nexus Cut</h1>
+      </div>
+      <div class="file-info" id="fileInfo" hidden>
+        <span class="file-name" id="fileName" dir="auto"></span>
+        <span class="file-meta" id="fileMeta"></span>
+      </div>
+      <label class="btn btn-ghost" id="changeFileBtn" for="fileInput" hidden>تغییر ویدیو</label>
+    </header>
+
+    <input type="file" id="fileInput" accept="video/*" class="visually-hidden">
+
+    <main class="workspace">
+      <!-- حالت خالی: انتخاب ویدیو -->
+      <label class="dropzone" id="dropzone" for="fileInput" tabindex="0">
+        <svg class="icon dropzone-icon" aria-hidden="true"><use href="#i-upload"/></svg>
+        <strong>ویدیوی خود را انتخاب کنید</strong>
+        <span>از دستگاه انتخاب کنید یا فایل را اینجا رها کنید</span>
+      </label>
+
+      <!-- محیط ویرایش -->
+      <div class="editor" id="editor" hidden>
+        <section class="preview" aria-label="پیش‌نمایش ویدیو">
+          <div class="stage" id="stage">
+            <div class="frame" id="frame">
+              <video id="video" playsinline preload="metadata"></video>
+              <div class="crop-box" id="cropBox" hidden></div>
+            </div>
+          </div>
+          <div class="transport">
+            <button type="button" class="btn btn-icon" id="playBtn" aria-label="پخش">
+              <svg class="icon" aria-hidden="true"><use id="playIcon" href="#i-play"/></svg>
+            </button>
+            <span class="clock" dir="ltr"><span id="currentTime">00:00.0</span> / <span id="totalTime">00:00.0</span></span>
+          </div>
+        </section>
+
+        <!-- خط زمان (همیشه چپ‌به‌راست) -->
+        <section class="panel" aria-labelledby="trimTitle">
+          <h2 id="trimTitle">برش ویدیو</h2>
+          <div class="timeline" id="timeline" dir="ltr">
+            <div class="thumbs" id="thumbs" aria-hidden="true"></div>
+            <div class="shade shade-start" id="shadeStart"></div>
+            <div class="shade shade-end" id="shadeEnd"></div>
+            <div class="selection" id="selection"></div>
+            <div class="playhead" id="playhead"></div>
+            <button type="button" class="handle" id="startHandle" role="slider" aria-label="شروع برش"></button>
+            <button type="button" class="handle" id="endHandle" role="slider" aria-label="پایان برش"></button>
+          </div>
+          <dl class="times">
+            <div><dt>شروع</dt><dd id="startTime" dir="ltr">00:00.0</dd></div>
+            <div><dt>مدت انتخاب</dt><dd id="selectedTime" dir="ltr">00:00.0</dd></div>
+            <div><dt>پایان</dt><dd id="endTime" dir="ltr">00:00.0</dd></div>
+          </dl>
+          <p class="hint">در برش سریع، نقطه‌ی شروع ممکن است چند ثانیه با فریم کلیدی ویدیو جابه‌جا شود.</p>
+        </section>
+
+        <!-- چرخش، قرینه و کراپ -->
+        <section class="panel" aria-labelledby="toolsTitle">
+          <h2 id="toolsTitle">چرخش و قرینه</h2>
+          <div class="tools">
+            <button type="button" class="btn tool" data-rotate="90" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg>۹۰°
+            </button>
+            <button type="button" class="btn tool" data-rotate="180" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg>۱۸۰°
+            </button>
+            <button type="button" class="btn tool" data-rotate="270" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg>۲۷۰°
+            </button>
+            <button type="button" class="btn tool" data-flip="h" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-flip-h"/></svg>افقی
+            </button>
+            <button type="button" class="btn tool" data-flip="v" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-flip-v"/></svg>عمودی
+            </button>
+          </div>
+
+          <h2>کراپ از مرکز</h2>
+          <div class="segmented" role="group" aria-label="نسبت تصویر">
+            <button type="button" data-crop="none" aria-pressed="true">اصلی</button>
+            <button type="button" data-crop="1:1" aria-pressed="false">۱:۱</button>
+            <button type="button" data-crop="9:16" aria-pressed="false">۹:۱۶</button>
+            <button type="button" data-crop="16:9" aria-pressed="false">۱۶:۹</button>
+            <button type="button" data-crop="4:5" aria-pressed="false">۴:۵</button>
+          </div>
+          <button type="button" class="btn btn-ghost" id="resetBtn">بازنشانی تغییرات</button>
+        </section>
+
+        <!-- خروجی و دانلود -->
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="exportBtn">
+            <svg class="icon" aria-hidden="true"><use href="#i-export"/></svg>
+            ساخت خروجی
+          </button>
+          <a class="btn btn-success" id="downloadBtn" download hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+            دانلود ویدیو
+          </a>
+        </div>
+      </div>
+    </main>
+
+    <!-- نوار وضعیت و پیشرفت -->
+    <div class="status-bar">
+      <div class="status-row">
+        <span id="statusText" role="status">آماده</span>
+        <span id="progressText" dir="ltr"></span>
+      </div>
+      <progress id="progressBar" max="100" value="0" aria-label="پیشرفت پردازش"></progress>
+    </div>
+
+    <footer class="app-footer">ساخته‌شده با ♥ — <bdi>Nexus Cut</bdi></footer>
+  </div>
+
+  <!-- لایه‌ی بارگذاری -->
+  <div class="overlay" id="overlay" hidden>
+    <div class="overlay-box" role="alertdialog" aria-modal="true" aria-labelledby="overlayText">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="overlayText">در حال پردازش…</p>
+      <button type="button" class="btn btn-ghost" id="cancelBtn">لغو</button>
+    </div>
+  </div>
+
+  <!-- پیام خطا -->
+  <div class="toast" id="errorToast" role="alert" hidden>
+    <span id="errorText"></span>
+    <button type="button" class="btn btn-ghost" id="closeErrorBtn">بستن</button>
+  </div>
+
+  <!-- اسکریپت‌ها: ترتیب مهم است -->
+  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
+  <script src="js/ffmpeg-worker.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
