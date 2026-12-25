@@ -2,166 +2,183 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#121212">
   <meta name="color-scheme" content="dark">
-  <title>Nexus Cut | ویرایشگر ویدیو</title>
-
-  <!-- آیکون برنامه: فعلاً آیکون پیش‌فرض Capacitor استفاده می‌شود.
-       برای تغییر در آینده، فایل‌های mipmap-* پروژه‌ی اندروید را
-       (مثلاً با ابزار ‎@capacitor/assets) جایگزین کنید. -->
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <title>Nexus Cut</title>
+  <!-- پیش از بارگذاری CSS، پس‌زمینه تیره باشد تا پرش سفید دیده نشود -->
+  <style>html,body{margin:0;background:#121212;color:#fff}</style>
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" hidden>
     <symbol id="i-logo" viewBox="0 0 24 24"><path d="M6 6a3 3 0 1 0 0 .1M6 18a3 3 0 1 0 0 .1M8.5 8 20 19M8.5 16 20 5"/></symbol>
-    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-trim" viewBox="0 0 24 24"><path d="M7 4v16M17 4v16M7 12h10"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v16h16M2 6h16v16"/></symbol>
     <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></symbol>
-    <symbol id="i-flip-h" viewBox="0 0 24 24"><path d="M12 3v18M8 7l-5 10h5zM16 7l5 10h-5z"/></symbol>
-    <symbol id="i-flip-v" viewBox="0 0 24 24"><path d="M3 12h18M7 8l10-5v5zM7 16l10 5v-5z"/></symbol>
-    <symbol id="i-export" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
-    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m0 0-5-5m5 5 5-5M4 20h16"/></symbol>
-    <symbol id="i-help" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .9-1 1.7M12 17h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20"/></symbol>
+    <symbol id="i-speed" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0M12 14l4-5"/></symbol>
+    <symbol id="i-color" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
   </svg>
 
   <div class="app">
-    <header class="app-header">
-      <div class="brand">
-        <svg class="icon brand-icon" aria-hidden="true"><use href="#i-logo"/></svg>
+    <!-- صفحه‌ی شروع -->
+    <section class="screen home" id="homeScreen">
+      <div class="home-brand">
+        <svg class="icon" aria-hidden="true"><use href="#i-logo"/></svg>
         <h1 dir="ltr">Nexus Cut</h1>
+        <p>برش، کراپ و ویرایش ویدیو روی گوشی شما</p>
       </div>
-      <div class="file-info" id="fileInfo" hidden>
-        <span class="file-name" id="fileName" dir="auto"></span>
+      <button type="button" class="btn btn-primary btn-big" id="pickBtn">
+        <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>پروژه‌ی جدید
+      </button>
+      <button type="button" class="btn btn-ghost" id="helpBtn">راهنما و درباره</button>
+      <footer>ساخته‌شده با ♥ — <bdi>Nexus Cut</bdi></footer>
+    </section>
+
+    <!-- ویرایشگر -->
+    <section class="screen editor" id="editorScreen" hidden>
+      <header class="topbar">
+        <button type="button" class="btn btn-ghost btn-icon" id="closeBtn" aria-label="بستن پروژه">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
         <span class="file-meta" id="fileMeta"></span>
-      </div>
-      <div class="header-actions">
-        <button type="button" class="btn btn-ghost" id="clearBtn" hidden>پاک کردن</button>
-        <button type="button" class="btn btn-ghost btn-icon" id="helpBtn" aria-label="راهنما و درباره">
-          <svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>
-        </button>
-      </div>
-    </header>
+        <button type="button" class="btn btn-ghost" id="resetBtn">بازنشانی</button>
+        <button type="button" class="btn btn-primary" id="openExportBtn">خروجی</button>
+      </header>
 
-    <input type="file" id="fileInput" accept="video/*" class="visually-hidden">
-
-    <!-- تنها بخش قابل اسکرول صفحه -->
-    <main class="workspace">
-      <div class="picker" id="picker">
-        <label class="dropzone" id="dropzone" for="fileInput" tabindex="0">
-          <svg class="icon dropzone-icon" aria-hidden="true"><use href="#i-upload"/></svg>
-          <strong>ویدیوی خود را انتخاب کنید</strong>
-          <span>MP4، MOV، WebM یا MKV، حداکثر ۱٫۵ گیگابایت</span>
-        </label>
-
-        <!-- فقط در اپ اندروید نمایش داده می‌شود -->
-        <button type="button" class="btn" id="nativePickBtn" hidden>
-          فایل انتخاب نمی‌شود؟ انتخابگر اندروید
-        </button>
-
-        <!-- خطای بارگذاری همراه با دلیل -->
-        <div class="load-error" id="loadError" role="alert" hidden>
-          <strong>ویدیو باز نشد</strong>
-          <p id="loadErrorText"></p>
-          <button type="button" class="btn btn-primary" id="retryBtn">تلاش دوباره</button>
+      <div class="stage" id="stage">
+        <div class="frame" id="frame">
+          <video id="video" playsinline preload="auto"></video>
+          <canvas id="textLayer"></canvas>
+          <!-- کادر برش آزاد با هشت دستگیره -->
+          <div class="crop-box" id="cropBox" hidden>
+            <i data-handle="nw"></i><i data-handle="n"></i><i data-handle="ne"></i><i data-handle="e"></i>
+            <i data-handle="se"></i><i data-handle="s"></i><i data-handle="sw"></i><i data-handle="w"></i>
+          </div>
         </div>
+        <p class="no-preview" id="noPreview" hidden>پیش‌نمایش این ویدیو در دسترس نیست، ولی می‌توانید آن را برش دهید و خروجی بگیرید.</p>
       </div>
 
-      <div class="editor" id="editor" hidden>
-        <section class="preview" aria-label="پیش‌نمایش ویدیو">
-          <div class="stage" id="stage">
-            <div class="frame" id="frame">
-              <video id="video" playsinline preload="auto"></video>
-              <div class="crop-box" id="cropBox" hidden></div>
-            </div>
-            <!-- وقتی مرورگر کدک را نمی‌شناسد ولی ffmpeg می‌تواند -->
-            <p class="no-preview" id="noPreview" dir="rtl" hidden>
-              پیش‌نمایش این فرمت ممکن نیست، ولی برش و ساخت خروجی کار می‌کند.
-            </p>
-          </div>
-          <div class="transport">
-            <button type="button" class="btn btn-icon" id="playBtn" aria-label="پخش">
-              <svg class="icon" aria-hidden="true"><use id="playIcon" href="#i-play"/></svg>
-            </button>
-            <span class="clock" dir="ltr"><span id="currentTime">00:00.0</span> / <span id="totalTime">00:00.0</span></span>
-          </div>
-        </section>
+      <div class="transport" dir="ltr">
+        <span id="currentTime">00:00.0</span>
+        <button type="button" class="btn btn-icon" id="playBtn" aria-label="پخش">
+          <svg class="icon" aria-hidden="true"><use id="playIcon" href="#i-play"/></svg>
+        </button>
+        <span id="totalTime">00:00.0</span>
+      </div>
 
-        <section class="panel" aria-labelledby="trimTitle">
-          <h2 id="trimTitle">برش ویدیو</h2>
+      <div class="panels">
+        <div class="panel" data-panel="trim">
           <div class="timeline" id="timeline" dir="ltr">
-            <div class="thumbs" id="thumbs" aria-hidden="true"></div>
-            <div class="shade shade-start" id="shadeStart"></div>
-            <div class="shade shade-end" id="shadeEnd"></div>
-            <div class="selection" id="selection"></div>
-            <div class="playhead" id="playhead"></div>
+            <div class="thumbs" id="thumbs"></div>
+            <div class="shade shade-start"></div>
+            <div class="shade shade-end"></div>
+            <div class="selection"></div>
+            <div class="playhead"></div>
             <button type="button" class="handle" id="startHandle" role="slider" aria-label="شروع برش"></button>
             <button type="button" class="handle" id="endHandle" role="slider" aria-label="پایان برش"></button>
           </div>
-          <dl class="times">
-            <div><dt>شروع</dt><dd id="startTime" dir="ltr">00:00.0</dd></div>
-            <div><dt>مدت انتخاب</dt><dd id="selectedTime" dir="ltr">00:00.0</dd></div>
-            <div><dt>پایان</dt><dd id="endTime" dir="ltr">00:00.0</dd></div>
-          </dl>
-          <div class="mark-buttons">
+          <div class="row">
             <button type="button" class="btn" id="setStartBtn">شروع از اینجا</button>
+            <span class="duration" id="selectedTime" dir="ltr">00:00.0</span>
             <button type="button" class="btn" id="setEndBtn">پایان در اینجا</button>
           </div>
-          <p class="hint">در برش سریع، نقطه‌ی شروع ممکن است چند ثانیه جابه‌جا شود.</p>
-        </section>
+        </div>
 
-        <section class="panel" aria-labelledby="toolsTitle">
-          <h2 id="toolsTitle">چرخش و قرینه</h2>
-          <div class="tools">
-            <button type="button" class="btn tool" data-rotate="90" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg>۹۰°</button>
-            <button type="button" class="btn tool" data-rotate="180" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg>۱۸۰°</button>
-            <button type="button" class="btn tool" data-rotate="270" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg>۲۷۰°</button>
-            <button type="button" class="btn tool" data-flip="h" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-flip-h"/></svg>افقی</button>
-            <button type="button" class="btn tool" data-flip="v" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-flip-v"/></svg>عمودی</button>
-          </div>
-          <h2>کراپ از مرکز</h2>
-          <div class="segmented" role="group" aria-label="نسبت تصویر">
-            <button type="button" data-crop="none" aria-pressed="true">اصلی</button>
+        <div class="panel" data-panel="crop" hidden>
+          <p class="hint">کادر روی ویدیو را بکشید تا بالا، پایین یا کناره‌ها بریده شود.</p>
+          <div class="chips">
+            <button type="button" data-crop="none" aria-pressed="true">بدون برش</button>
+            <button type="button" data-crop="free" aria-pressed="false">آزاد</button>
             <button type="button" data-crop="1:1" aria-pressed="false">۱:۱</button>
             <button type="button" data-crop="9:16" aria-pressed="false">۹:۱۶</button>
             <button type="button" data-crop="16:9" aria-pressed="false">۱۶:۹</button>
             <button type="button" data-crop="4:5" aria-pressed="false">۴:۵</button>
           </div>
-          <button type="button" class="btn btn-ghost" id="resetBtn">بازنشانی تغییرات</button>
-        </section>
+        </div>
 
-        <div class="actions">
-          <button type="button" class="btn btn-primary" id="exportBtn">
-            <svg class="icon" aria-hidden="true"><use href="#i-export"/></svg>ساخت خروجی
-          </button>
-          <a class="btn btn-success" id="downloadBtn" download hidden>
-            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
-            <span id="downloadText">دانلود ویدیو</span>
-          </a>
+        <div class="panel" data-panel="transform" hidden>
+          <div class="chips">
+            <button type="button" data-turn="-90">چرخش به چپ</button>
+            <button type="button" data-turn="90">چرخش به راست</button>
+            <button type="button" data-flip="h" aria-pressed="false">قرینه‌ی افقی</button>
+            <button type="button" data-flip="v" aria-pressed="false">قرینه‌ی عمودی</button>
+          </div>
+        </div>
+
+        <div class="panel" data-panel="speed" hidden>
+          <div class="chips">
+            <button type="button" data-speed="0.5" aria-pressed="false">۰٫۵ برابر</button>
+            <button type="button" data-speed="1" aria-pressed="true">عادی</button>
+            <button type="button" data-speed="1.5" aria-pressed="false">۱٫۵ برابر</button>
+            <button type="button" data-speed="2" aria-pressed="false">۲ برابر</button>
+          </div>
+          <label class="check"><input type="checkbox" id="mute"> حذف صدای ویدیو</label>
+        </div>
+
+        <div class="panel" data-panel="color" hidden>
+          <label class="slider">روشنایی <input type="range" data-color="brightness" min="50" max="150" value="100"></label>
+          <label class="slider">کنتراست <input type="range" data-color="contrast" min="50" max="150" value="100"></label>
+          <label class="slider">رنگ <input type="range" data-color="saturation" min="0" max="200" value="100"></label>
+        </div>
+
+        <div class="panel" data-panel="text" hidden>
+          <input type="text" id="textInput" maxlength="60" placeholder="متن روی ویدیو را بنویسید" aria-label="متن روی ویدیو">
+          <div class="chips">
+            <button type="button" data-textpos="top" aria-pressed="false">بالا</button>
+            <button type="button" data-textpos="middle" aria-pressed="false">وسط</button>
+            <button type="button" data-textpos="bottom" aria-pressed="true">پایین</button>
+            <input type="color" id="textColor" value="#ffffff" aria-label="رنگ متن">
+          </div>
+          <label class="slider">اندازه <input type="range" id="textSize" min="3" max="15" value="7"></label>
         </div>
       </div>
 
-      <footer class="app-footer">ساخته‌شده با ♥ — <bdi>Nexus Cut</bdi></footer>
-    </main>
-
-    <div class="status-bar">
-      <div class="status-row">
-        <span id="statusText" role="status">آماده</span>
-        <span id="progressText" dir="ltr"></span>
-      </div>
-      <progress id="progressBar" max="100" value="0" aria-label="پیشرفت پردازش"></progress>
-    </div>
+      <nav class="tabs" aria-label="ابزارها">
+        <button type="button" data-tab="trim" aria-pressed="true"><svg class="icon"><use href="#i-trim"/></svg>زمان</button>
+        <button type="button" data-tab="crop" aria-pressed="false"><svg class="icon"><use href="#i-crop"/></svg>برش تصویر</button>
+        <button type="button" data-tab="transform" aria-pressed="false"><svg class="icon"><use href="#i-rotate"/></svg>چرخش</button>
+        <button type="button" data-tab="speed" aria-pressed="false"><svg class="icon"><use href="#i-speed"/></svg>سرعت و صدا</button>
+        <button type="button" data-tab="color" aria-pressed="false"><svg class="icon"><use href="#i-color"/></svg>رنگ</button>
+        <button type="button" data-tab="text" aria-pressed="false"><svg class="icon"><use href="#i-text"/></svg>متن</button>
+      </nav>
+    </section>
   </div>
 
+  <dialog class="sheet" id="exportDialog">
+    <h2>فشرده‌سازی خروجی</h2>
+    <p class="hint">حجم‌ها تقریبی هستند.</p>
+    <div class="presets" id="presetList" role="radiogroup" aria-label="میزان فشرده‌سازی"></div>
+    <button type="button" class="btn btn-primary btn-big" id="exportBtn">ساخت و ذخیره در گالری</button>
+    <form method="dialog"><button class="btn btn-ghost">انصراف</button></form>
+  </dialog>
+
+  <dialog class="sheet" id="doneDialog">
+    <h2 id="doneText">ویدیو آماده است</h2>
+    <button type="button" class="btn btn-primary btn-big" id="shareBtn">اشتراک‌گذاری</button>
+    <form method="dialog"><button class="btn btn-ghost">ادامه‌ی ویرایش</button></form>
+  </dialog>
+
+  <dialog class="sheet" id="helpDialog">
+    <h2>راهنما</h2>
+    <p>ویدیو را انتخاب کنید، از نوار پایین ابزار دلخواه را بردارید و در پایان «خروجی» را بزنید.</p>
+    <h2>درباره</h2>
+    <p><bdi>Nexus Cut</bdi> نسخه‌ی ۲٫۰. ویدیوها روی دستگاه شما پردازش می‌شوند.</p>
+    <form method="dialog"><button class="btn btn-primary">متوجه شدم</button></form>
+  </dialog>
+
   <div class="overlay" id="overlay" hidden>
-    <div class="overlay-box" role="alertdialog" aria-modal="true" aria-labelledby="overlayText">
+    <div class="overlay-box" role="alertdialog" aria-labelledby="overlayText">
       <div class="spinner" aria-hidden="true"></div>
-      <p id="overlayText">در حال پردازش…</p>
+      <p id="overlayText">لطفاً صبر کنید…</p>
+      <progress id="progressBar" max="100" value="0"></progress>
+      <span id="progressText" dir="ltr"></span>
       <button type="button" class="btn btn-ghost" id="cancelBtn">لغو</button>
     </div>
   </div>
@@ -171,23 +188,11 @@
     <button type="button" class="btn btn-ghost" id="closeErrorBtn">بستن</button>
   </div>
 
-  <!-- راهنما (بار اول خودکار باز می‌شود) و درباره -->
-  <dialog class="help" id="helpDialog" aria-labelledby="helpTitle">
-    <h2 id="helpTitle">راهنمای استفاده</h2>
-    <ol>
-      <li>ویدیو را انتخاب کنید.</li>
-      <li>دستگیره‌های آبی را بکشید، یا هنگام پخش «شروع از اینجا» و «پایان در اینجا» را بزنید.</li>
-      <li>در صورت نیاز بچرخانید، قرینه کنید یا نسبت تصویر را تغییر دهید.</li>
-      <li>«ساخت خروجی» و سپس ذخیره را بزنید.</li>
-    </ol>
-    <p>میان‌برها: <kbd>Space</kbd> پخش و توقف، <kbd>R</kbd> چرخش</p>
-    <h2>درباره</h2>
-    <p><bdi>Nexus Cut</bdi> نسخه‌ی ۱٫۱. ویدیوها فقط روی دستگاه شما پردازش می‌شوند.</p>
-    <form method="dialog"><button class="btn btn-primary">متوجه شدم</button></form>
-  </dialog>
+  <!-- فقط برای نسخه‌ی وب؛ در اپ اندروید همیشه انتخابگر بومی باز می‌شود -->
+  <input type="file" id="fileInput" accept="video/*" hidden>
 
-  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
-  <script src="js/ffmpeg-worker.js"></script>
+  <script src="js/native.js"></script>
+  <script src="js/crop.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
